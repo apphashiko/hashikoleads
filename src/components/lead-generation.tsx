@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,6 +16,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Search, MapPin, Download, Loader2, Star, Phone } from "lucide-react";
+import { SearchMap } from "@/components/search-map";
 
 interface Lead {
   id: string;
@@ -26,6 +27,8 @@ interface Lead {
   city: string | null;
   rating: number | null;
   user_ratings_total: number;
+  latitude: number;
+  longitude: number;
   status: string;
   search_term: string;
   created_at: string;
@@ -34,9 +37,9 @@ interface Lead {
 export function LeadGeneration() {
   const [query, setQuery] = useState("pet shop");
   const [city, setCity] = useState("");
-  const [latitude, setLatitude] = useState("-23.5505");
-  const [longitude, setLongitude] = useState("-46.6333");
-  const [radius, setRadius] = useState("5000");
+  const [latitude, setLatitude] = useState(-23.5505);
+  const [longitude, setLongitude] = useState(-46.6333);
+  const [radius, setRadius] = useState(5000);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadingList, setLoadingList] = useState(false);
@@ -66,9 +69,9 @@ export function LeadGeneration() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           query: searchQuery,
-          latitude: parseFloat(latitude),
-          longitude: parseFloat(longitude),
-          radius: parseInt(radius),
+          latitude,
+          longitude,
+          radius,
         }),
       });
       const data = await res.json();
@@ -112,9 +115,32 @@ export function LeadGeneration() {
     blacklist: "bg-red-500/20 text-red-400",
   };
 
+  const mapLeads = useMemo(
+    () =>
+      leads
+        .filter((l) => l.latitude && l.longitude)
+        .map((l) => ({
+          id: l.id,
+          latitude: l.latitude,
+          longitude: l.longitude,
+          name: l.name,
+        })),
+    [leads]
+  );
+
+  // Presets de raio
+  const radiusPresets = [
+    { label: "1 km", value: 1000 },
+    { label: "2 km", value: 2000 },
+    { label: "5 km", value: 5000 },
+    { label: "10 km", value: 10000 },
+    { label: "20 km", value: 20000 },
+    { label: "50 km", value: 50000 },
+  ];
+
   return (
     <div className="space-y-6">
-      {/* Busca */}
+      {/* Mapa + Controles */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg">
@@ -123,88 +149,125 @@ export function LeadGeneration() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="query">Termo de busca</Label>
-              <Input
-                id="query"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="pet shop, banho e tosa..."
+          <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-4">
+            {/* Mapa */}
+            <div className="h-[400px] rounded-lg overflow-hidden border">
+              <SearchMap
+                latitude={latitude}
+                longitude={longitude}
+                radius={radius}
+                onLocationChange={(lat, lng) => {
+                  setLatitude(lat);
+                  setLongitude(lng);
+                }}
+                onRadiusChange={setRadius}
+                leads={mapLeads}
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="city">Cidade</Label>
-              <Input
-                id="city"
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                placeholder="São Paulo, Campinas..."
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="radius">Raio (metros)</Label>
-              <Input
-                id="radius"
-                type="number"
-                value={radius}
-                onChange={(e) => setRadius(e.target.value)}
-              />
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-4 mt-4">
-            <div className="space-y-2">
-              <Label htmlFor="lat">Latitude</Label>
-              <Input
-                id="lat"
-                value={latitude}
-                onChange={(e) => setLatitude(e.target.value)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="lng">Longitude</Label>
-              <Input
-                id="lng"
-                value={longitude}
-                onChange={(e) => setLongitude(e.target.value)}
-              />
-            </div>
-          </div>
-          <div className="flex gap-2 mt-4">
-            <Button onClick={searchLeads} disabled={loading}>
-              {loading ? (
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
-              ) : (
-                <Search className="h-4 w-4 mr-2" />
+
+            {/* Controles */}
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="query">Termo de busca</Label>
+                <Input
+                  id="query"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="pet shop, banho e tosa..."
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="city">Cidade (opcional)</Label>
+                <Input
+                  id="city"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="São Paulo, Campinas..."
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>
+                  Raio: <span className="font-mono text-primary">{radius >= 1000 ? `${radius / 1000} km` : `${radius} m`}</span>
+                </Label>
+                <input
+                  type="range"
+                  min={500}
+                  max={50000}
+                  step={500}
+                  value={radius}
+                  onChange={(e) => setRadius(parseInt(e.target.value))}
+                  className="w-full accent-primary"
+                />
+                <div className="flex flex-wrap gap-1">
+                  {radiusPresets.map((p) => (
+                    <Button
+                      key={p.value}
+                      variant={radius === p.value ? "default" : "outline"}
+                      size="sm"
+                      className="text-xs h-6 px-2"
+                      onClick={() => setRadius(p.value)}
+                    >
+                      {p.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="text-xs text-muted-foreground space-y-1 pt-2 border-t">
+                <p>Clique no mapa ou arraste o pin para escolher o local.</p>
+                <p className="font-mono">
+                  {latitude.toFixed(4)}, {longitude.toFixed(4)}
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-2 pt-2">
+                <Button onClick={searchLeads} disabled={loading} className="w-full">
+                  {loading ? (
+                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  ) : (
+                    <Search className="h-4 w-4 mr-2" />
+                  )}
+                  {loading ? "Buscando..." : "Buscar Leads"}
+                </Button>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={loadLeads}
+                    disabled={loadingList}
+                    className="flex-1"
+                  >
+                    {loadingList && <Loader2 className="h-3 w-3 animate-spin mr-1" />}
+                    Atualizar
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={exportCSV}
+                    disabled={!leads.length}
+                    className="flex-1"
+                  >
+                    <Download className="h-3 w-3 mr-1" />
+                    CSV
+                  </Button>
+                </div>
+              </div>
+
+              {searchResult && (
+                <p className="text-sm text-muted-foreground">
+                  Encontrados: <strong>{searchResult.found}</strong> | Salvos:{" "}
+                  <strong>{searchResult.saved}</strong>
+                </p>
               )}
-              {loading ? "Buscando..." : "Buscar"}
-            </Button>
-            <Button variant="outline" onClick={loadLeads} disabled={loadingList}>
-              {loadingList ? (
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
-              ) : null}
-              Atualizar Lista
-            </Button>
-            <Button variant="outline" onClick={exportCSV} disabled={!leads.length}>
-              <Download className="h-4 w-4 mr-2" />
-              Exportar CSV
-            </Button>
+            </div>
           </div>
-          {searchResult && (
-            <p className="text-sm text-muted-foreground mt-3">
-              Encontrados: <strong>{searchResult.found}</strong> | Novos salvos:{" "}
-              <strong>{searchResult.saved}</strong>
-            </p>
-          )}
         </CardContent>
       </Card>
 
       {/* Lista de Leads */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">
-            Leads ({leads.length})
-          </CardTitle>
+          <CardTitle className="text-lg">Leads ({leads.length})</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
           <ScrollArea className="h-[500px]">
