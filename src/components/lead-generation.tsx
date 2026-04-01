@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Search, MapPin, Download, Loader2, Star, Phone } from "lucide-react";
+import { Search, MapPin, Download, Loader2, Star, Phone, LocateFixed } from "lucide-react";
 import { SearchMap } from "@/components/search-map";
 
 interface Lead {
@@ -43,10 +43,30 @@ export function LeadGeneration() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadingList, setLoadingList] = useState(false);
+  const [geocoding, setGeocoding] = useState(false);
   const [searchResult, setSearchResult] = useState<{
     found: number;
     saved: number;
   } | null>(null);
+
+  async function geocodeCity() {
+    if (!city.trim()) return;
+    setGeocoding(true);
+    try {
+      const res = await fetch(
+        `/api/geocode?address=${encodeURIComponent(city)}`
+      );
+      const data = await res.json();
+      if (data.lat && data.lng) {
+        setLatitude(data.lat);
+        setLongitude(data.lng);
+      } else {
+        alert(data.error || "Cidade não encontrada");
+      }
+    } finally {
+      setGeocoding(false);
+    }
+  }
 
   async function loadLeads() {
     setLoadingList(true);
@@ -177,13 +197,32 @@ export function LeadGeneration() {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="city">Cidade (opcional)</Label>
-                <Input
-                  id="city"
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  placeholder="São Paulo, Campinas..."
-                />
+                <Label htmlFor="city">Cidade</Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="city"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && geocodeCity()}
+                    placeholder="São Paulo, Campinas..."
+                  />
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={geocodeCity}
+                    disabled={geocoding || !city.trim()}
+                    className="shrink-0"
+                  >
+                    {geocoding ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <LocateFixed className="h-4 w-4" />
+                    )}
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Digite e pressione Enter ou clique no ícone pra centralizar o mapa
+                </p>
               </div>
               <div className="space-y-2">
                 <Label>
